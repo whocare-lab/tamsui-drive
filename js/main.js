@@ -56,9 +56,9 @@ function placeCar(c, s, side, back) {
 
 // ---------------- 鏡頭腳本（24 秒） ----------------
 const SHOTS = [
-  { t0: 0, t1: 4, cam: 'aerial', k: '淡水一日', h: '開車遊淡水', sub: '開車，一路往淡水河口', stop: 0 },
-  { t0: 4, t1: 9, cam: 'roadside', k: '①', h: '漁人碼頭', sub: '左手邊就是漁人碼頭', stop: 1 },
-  { t0: 9, t1: 15, cam: 'window', k: '②', h: '觀音山河景', sub: '車窗外，淡水河與觀音山', stop: 2 },
+  { t0: 0, t1: 4, cam: 'drone', k: '淡水一日', h: '開車遊淡水', sub: '開車，一路往淡水河口', stop: 0 },
+  { t0: 4, t1: 9, cam: 'pov', k: '①', h: '漁人碼頭', sub: '左手邊就是漁人碼頭', stop: 1 },
+  { t0: 9, t1: 15, cam: 'top', k: '②', h: '觀音山河景', sub: '車窗外，淡水河與觀音山', stop: 2 },
   { t0: 15, t1: 20, cam: 'chase', k: '③', h: '淡江大橋', sub: '轉個彎，前方就是淡江大橋', stop: 3 },
   { t0: 20, t1: 24, cam: 'end', k: '', h: '', sub: '一天，剛剛好。', stop: -1 },
 ];
@@ -69,6 +69,24 @@ function cameraFor(shot, t, cp) {
   const u = clamp((t - shot.t0) / (shot.t1 - shot.t0), 0, 1), e = easeInOut(u);
   const pos0 = cp.pos;
   switch (shot.cam) {
+    case 'drone': { // 後上方空拍：道路由下往上延伸
+      const side = v3(cp.fwd.z, 0, -cp.fwd.x);
+      const pos = pos0.clone().addScaledVector(cp.fwd, -24 - 4 * e).addScaledVector(side, 1.5).add(v3(0, 11 + 5 * e, 0));
+      const look = pos0.clone().addScaledVector(cp.fwd, 26).addScaledVector(side, 2);
+      return { pos, look, fov: 62, near: 1 };
+    }
+    case 'pov': { // 駕駛視角：從擋風玻璃往前看
+      const sway = Math.sin(t * 4.1) * 0.003;
+      const pos = v3(0.05, 1.3 + sway, -0.36).applyMatrix4(car.matrix);
+      const look = v3(6, 1.2 + sway, -0.7).applyMatrix4(car.matrix);
+      return { pos, look, fov: 66, near: 0.03 };
+    }
+    case 'top': { // 正上方俯拍跟車：車往畫面上方開
+      const side = v3(cp.fwd.z, 0, -cp.fwd.x);
+      const pos = pos0.clone().addScaledVector(cp.fwd, -16).addScaledVector(side, 7).add(v3(0, 52 + 6 * e, 0));
+      const look = pos0.clone().addScaledVector(cp.fwd, 16).addScaledVector(side, 7);
+      return { pos, look, fov: 56, near: 1 };
+    }
     case 'aerial': {
       const pos = pos0.clone().add(v3(80 - 20 * e, 62 + 22 * e, -85 + 10 * e));
       const look = aim(pos, pos0, PYLON.clone().setY(60), 0.35);
@@ -124,7 +142,9 @@ function render(t) {
   // 左轉方向燈（14–16.6 秒）
   const blinkOn = t > 14 && t < 16.6 && Math.floor((t - 14) / 0.38) % 2 === 0;
   car.userData.blink.forEach((b) => (b.visible = blinkOn));
-  car.userData.inner.visible = shot.cam === 'window';
+  car.userData.inner.visible = shot.cam === 'window' || shot.cam === 'pov';
+  car.children.forEach((c) => { if (c.name === 'person') c.visible = shot.cam !== 'pov'; });
+  car.userData.glows.forEach((gl) => (gl.visible = shot.cam !== 'pov'));
   sea.material.uniforms.uTime.value = t + 30;
   const nightK = smoothstep(17, 22, t);
   town.userData.windows.material.opacity = nightK;
@@ -202,7 +222,7 @@ window.renderAudio = async (dur = 24, only = '') => {
   const sg = ctx.createGain(); sea.connect(shp).connect(slp).connect(sg).connect(fx); sea.start(0.1);
   for (let t = 0; t < dur; t += 0.05) {
     const v = vAt(t), shot = SHOTS.find((s) => t >= s.t0 && t < s.t1).cam;
-    const near = shot === 'window' ? 1 : shot === 'chase' ? 0.8 : shot === 'roadside' ? clamp(1.2 - Math.abs(t - 6.5) * 0.35, 0.15, 1) : 0.25;
+    const near = shot === 'pov' ? 1 : shot === 'chase' ? 0.8 : shot === 'top' ? 0.45 : 0.3;
     eng.frequency.setValueAtTime(70 + v * 3.2, t);
     eg.gain.setValueAtTime(0.022 * near, t);
     tg.gain.setValueAtTime(0.03 * near * (v / 13), t);

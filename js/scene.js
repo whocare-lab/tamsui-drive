@@ -20,7 +20,8 @@ export class Road {
 }
 
 // ---------------- 地形 ----------------
-const coastZ = (x) => (x > -230 ? COAST_Z : COAST_Z + (x + 230) * 0.9);
+// 海岸線：漁人碼頭一帶貼近道路（護欄外就是河），轉彎處退到 45 公尺讓道路接上淡江大橋
+const coastZ = (x) => (x > -100 ? 13 : x > -150 ? lerp(13, COAST_Z, (-100 - x) / 50) : x > -230 ? COAST_Z : COAST_Z + (x + 230) * 0.9);
 export function heightAt(x, z) {
   const d = coastZ(x) - z; // >0 在北岸陸地
   let y;
@@ -42,8 +43,8 @@ export function makeTerrain() {
   for (let z = 1500; z > 1000; z -= 25) zs.push(z);
   for (let z = 1000; z > 150; z -= 70) zs.push(z);
   for (let z = 150; z > 60; z -= 10) zs.push(z);
-  for (let z = 60; z > 20; z -= 2.5) zs.push(z);
-  for (let z = 20; z > -60; z -= 5) zs.push(z);
+  for (let z = 60; z > -4; z -= 2) zs.push(z);
+  for (let z = -4; z > -60; z -= 5) zs.push(z);
   for (let z = -60; z > -300; z -= 10) zs.push(z);
   for (let z = -300; z >= -1400; z -= 30) zs.push(z);
   const nx = xs.length, nz = zs.length, pos = new Float32Array(nx * nz * 3), col = new Float32Array(nx * nz * 3);
@@ -162,6 +163,7 @@ export function makeBridge() {
 // ---------------- 漁人碼頭與情人橋 ----------------
 export function makeWharf() {
   const g = new THREE.Group();
+  g.position.z = -31; // 碼頭貼近河岸道路
   const wood = new THREE.MeshLambertMaterial({ color: 0x8a6e52 }), wallM = new THREE.MeshLambertMaterial({ color: 0xe9e4d8 }), roofM = new THREE.MeshLambertMaterial({ color: 0x55606a }), white = new THREE.MeshLambertMaterial({ color: 0xf2efe8 });
   const box = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; b.receiveShadow = true; g.add(b); return b; };
   box(70, 2.2, 62, -40, 1.1, 76, wood); box(60, 2.2, 62, 60, 1.1, 76, wood);          // 兩座碼頭平台，中間是港灣
@@ -263,7 +265,7 @@ export function makeSigns(road) {
   ];
   for (const s of brown) {
     const tex = signTex([[s.zh, 150, 900, 140], [s.en, 66, 700, 282]], BROWN);
-    const b = board(tex, 3.4, 1.2); b.position.set(s.x, s.y + 2.15, s.z); b.rotation.y = Math.PI; g.add(b);
+    const b = board(tex, 3.4, 1.2); b.position.set(s.x, s.y + 2.15, s.z); b.rotation.y = Math.PI * 0.75; g.add(b); // 斜向迎面車流
     for (const dx of [-1.4, 1.4]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.1, 6), postM); p.position.set(s.x + dx, s.y + 1.05, s.z + 0.05); p.castShadow = true; g.add(p); }
   }
   // 綠色門架指示牌：往淡江大橋

@@ -107,7 +107,7 @@ export function makeCar({ interior = false, paint = 0x1f7f9c } = {}) {
   add(L, 'trim', B(0.08, 0.14, 1.7), -2.27, 0.45, 0); add(L, 'trim', B(0.08, 0.12, 1.7), 2.26, 0.43, 0);
   // 車內人影（隔著有色玻璃隱約可見）
   for (const z of [-0.38, 0.38]) { add(L, 'person', new THREE.SphereGeometry(0.12, 10, 8), 0.1, 1.2, z); add(L, 'person', B(0.26, 0.36, 0.36), 0.02, 0.92, z); }
-  for (const [k, geos] of Object.entries(L)) { const m = new THREE.Mesh(merge(geos), M[k]); m.castShadow = !(M[k] instanceof THREE.MeshBasicMaterial) && k !== 'glass'; m.receiveShadow = k === 'paint'; g.add(m); }
+  for (const [k, geos] of Object.entries(L)) { const m = new THREE.Mesh(merge(geos), M[k]); m.name = k; m.castShadow = !(M[k] instanceof THREE.MeshBasicMaterial) && k !== 'glass'; m.receiveShadow = k === 'paint'; g.add(m); }
 
   // 車輪（可轉動）：輪胎、五輻輪圈、輪轂
   const wheels = [];
@@ -140,7 +140,10 @@ export function makeCar({ interior = false, paint = 0x1f7f9c } = {}) {
     }
     { const lg = new THREE.PlaneGeometry(1.7, 1.8); lg.rotateX(Math.PI / 2); add(I, 'inLiner', lg, -0.15, 1.4, 0); }
     add(I, 'inSeat', B(0.16, 0.6, 0.55), -0.15, 1.0, -0.38); add(I, 'inSeat', B(0.16, 0.6, 0.55), -0.15, 1.0, 0.38);
-    add(I, 'inPanel', B(0.45, 0.22, 1.7), 0.95, 0.92, 0);
+    add(I, 'inPanel', B(0.45, 0.12, 1.7), 0.98, 0.9, 0);           // 儀表板
+    add(I, 'inSill', B(0.16, 0.04, 1.68), 1.16, 0.97, 0);           // 儀表板上緣
+    add(I, 'inSill', B(0.1, 0.06, 0.32), 0.8, 0.98, -0.36);         // 儀表罩
+    { const wh = new THREE.TorusGeometry(0.15, 0.02, 8, 28); wh.rotateY(Math.PI / 2); wh.rotateZ(0.5); add(I, 'inSill', wh, 0.62, 0.9, -0.36); } // 方向盤
     for (const [k, geos] of Object.entries(I)) inner.add(new THREE.Mesh(merge(geos), M[k]));
   }
   inner.visible = false; g.add(inner);
