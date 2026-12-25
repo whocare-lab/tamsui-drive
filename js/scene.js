@@ -94,7 +94,31 @@ function inst(geo, mat, list, { cast = false } = {}) {
 export function makeRoad(road) {
   const g = new THREE.Group();
   const sBr = road.sAtX(-171);
-  const asphalt = new THREE.Mesh(ribbon(road, 0, road.L, -4.2, 4.2, 0.04), new THREE.MeshLambertMaterial({ color: 0x46454a })); asphalt.receiveShadow = true; g.add(asphalt);
+  const asphalt = new THREE.Mesh(ribbon(road, 0, road.L, -4.2, 4.2, 0.04), new THREE.MeshPhongMaterial({ color: 0x46454a, specular:0x98847a, shininess:42 })); asphalt.receiveShadow = true; g.add(asphalt);
+  // Road coordinates keep lamp pools anchored to the curved road.
+  const uv=[];
+  for(let i=0;i<asphalt.geometry.attributes.position.count;i++) uv.push(Math.floor(i/2),i%2?4.2:-4.2);
+  asphalt.geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.userData.wet={value:0};
+  g.userData.carS={value:0};
+  asphalt.material.onBeforeCompile=shader=>{
+    shader.uniforms.night=g.userData.wet;
+    shader.uniforms.carS=g.userData.carS;
+    shader.uniforms.bridgeStart={value:sBr};
+    shader.vertexShader='varying vec2 lane;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      lane=uv;`);
+    shader.fragmentShader='varying vec2 lane;uniform float night,carS,bridgeStart;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float fleck=fract(sin(dot(floor(lane*vec2(19.,41.)),vec2(41.3,71.2)))*1753.);
+      float rim=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+      float along=mod(lane.x+15.,30.)-15.;
+      float lamp=exp(-.026*along*along-.12*pow(abs(lane.y-4.),2.))*step(lane.x,bridgeStart-8.);
+      float dx=lane.x-carS;
+      float beam=exp(-.035*(dx-7.)*(dx-7.)-.52*pow(abs(lane.y-1.8),2.));
+      float tail=exp(-.52*pow(abs(dx+3.),2.)-12.*pow(abs(abs(lane.y-1.8)-.6),2.));
+      outgoingLight+=(.62+.38*fleck)*(vec3(.38,.24,.16)*rim+
+        night*(lamp*vec3(1.7,.76,.23)+beam*vec3(1.6,1.4,.92)+tail*vec3(2.,.04,.008)));
+      #include <opaque_fragment>`);
+  };
   const white = new THREE.MeshLambertMaterial({ color: 0xe6e2d8 }), yellow = new THREE.MeshLambertMaterial({ color: 0xe2b23a });
   for (const o of [-3.9, 3.9]) g.add(new THREE.Mesh(ribbon(road, 0, road.L, o - 0.08, o + 0.08, 0.06), white));
   for (const o of [-0.12, 0.12]) g.add(new THREE.Mesh(ribbon(road, 0, road.L, o - 0.06, o + 0.06, 0.06), yellow)); // 雙黃線
@@ -204,7 +228,7 @@ export function makeMountains() {
 // ---------------- 市區民宅與樹 ----------------
 export function makeTown() {
   const g = new THREE.Group(), rnd = mulberry32(SEED);
-  const houses = [], roofs = [], trees = [], wins = [];
+  const houses = [], roofs = [], trees = [], wins = [], panes = [];
   const walls = [0xe9e2d4, 0xd8cdb8, 0xc9c6bf, 0xb8c2c6, 0xe2d2bb, 0xa9a49a].map((h) => new THREE.Color(h));
   const roofC = [0x4a5560, 0x6b4a3e, 0x3e4a52, 0x7a5a48].map((h) => new THREE.Color(h));
   let guard = 0;
@@ -215,7 +239,15 @@ export function makeTown() {
     const y = heightAt(x, z), floors = 1 + Math.floor(rnd() * 4), w = 7 + rnd() * 5, dep = 7 + rnd() * 4, c = rnd();
     houses.push({ x, y: y - 1 + floors * 1.6, z, sx: w, sy: floors * 3.2 + 2, sz: dep, color: walls[Math.floor(c * walls.length)] });
     roofs.push({ x, y: y - 1 + floors * 3.2 + 2.2, z, sx: w + 0.4, sy: 0.5, sz: dep + 0.4, color: roofC[Math.floor(((c * 7.3) % 1) * roofC.length)] });
-    if (rnd() < 0.6) wins.push({ x, y: y + floors * 1.6, z: z + dep / 2 + 0.05, sx: w * 0.6, sy: floors * 1.8 });
+    const lit=rnd();
+    for(let level=0;level<floors;level++){
+      for(let j=-1;j<=1;j++){
+        const cy=y+1.9+level*3.2;
+        const front={x:x+j*w*.29,y:cy,z:z+dep*.5+.04,sx:w*.17,sy:1.6};
+        panes.push(front,{x:x+w*.5+.04,y:cy,z:z+j*dep*.29,sx:dep*.16,sy:1.6,yaw:Math.PI/2});
+        if((lit+.37*j+.21*level+1)%1<.43) wins.push({...front,z:front.z+.035});
+      }
+    }
   }
   for (let i = 0; i < 420; i++) {
     const x = lerp(-900, 900, rnd()), z = -lerp(30, 700, rnd());
@@ -225,6 +257,7 @@ export function makeTown() {
   const hm = inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), houses, { cast: true });
   g.add(hm, inst(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0xffffff }), roofs));
   g.add(inst(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ color: 0xffffff }), trees));
+  g.add(inst(new THREE.PlaneGeometry(1,1),new THREE.MeshPhongMaterial({color:0x304453,shininess:80}),panes));
   const wm = inst(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xf2b060, toneMapped: false, transparent: true, opacity: 0 }), wins);
   g.add(wm); g.userData.windows = wm;
   return g;

@@ -52,3 +52,8 @@ node render.mjs video        # → out/tamsui-drive-24s.mp4（需要 ffmpeg）
 
 ---
 石頭哥｜[vocus.cc/user/@iiStone](https://vocus.cc/user/@iiStone)
+
+### 觀看與錄影
+一般開啟會依視窗取景。點畫面或「切換鏡頭」可切換視角，使用 Tab 搭配 Enter 可操作按鈕。開啟減少動態效果時由靜止畫面開始。WebGL 或模組無法啟動時顯示原有影片及封面。
+
+原錄影腳本使用 1080×1920 視窗，會自動進入錄影模式。也可用 `?record=1` 或 `?t=16` 固定輸出畫布，並以 `window.seek(t)` 指定秒數。既有輸出影片未重新渲染。反射採用視線方向與程序材質近似。

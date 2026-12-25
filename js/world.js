@@ -31,9 +31,9 @@ export const FOG_NEAR = 30, FOG_FAR = 3000;
 export function makeSky() {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { uTime: { value: 0 } },
+    uniforms: { dusk:{value:0}, uTime: { value: 0 } },
     vertexShader: `varying vec3 vDir; void main(){ vDir = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }`,
-    fragmentShader: `precision highp float; varying vec3 vDir; uniform float uTime;
+    fragmentShader: `uniform float dusk;precision highp float; varying vec3 vDir; uniform float uTime;
       ${HAZE_GLSL}
       float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
       float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
@@ -43,8 +43,8 @@ export function makeSky() {
         float h = d.y;
         vec3 col = hazeColor(d);
         col = mix(col, ${v3(0xe59f95)}, smoothstep(0.02, 0.16, h));
-        col = mix(col, ${v3(0x9a8cc4)}, smoothstep(0.12, 0.42, h));
-        col = mix(col, ${v3(0x5b5896)}, smoothstep(0.40, 1.0, h));
+        col = mix(col, ${v3(0x7499ac)}, smoothstep(0.12, 0.42, h));
+        col = mix(col, ${v3(0x335470)}, smoothstep(0.40, 1.0, h));
         float cs = dot(d, SUN_DIR);
         vec3 glow = ${v3(0xffc880)};
         col += glow * (pow(max(cs,0.0), 10.0) * 0.30 + pow(max(cs,0.0), 120.0) * 0.45);
@@ -59,7 +59,7 @@ export function makeSky() {
         float disc = smoothstep(0.99962, 0.99975, cs);
         col = mix(col, ${v3(0xfff1cf)}, disc);
         col = mix(col, hazeColor(d), 1.0 - smoothstep(-0.02, 0.01, h)); // 地平線以下
-        gl_FragColor = vec4(min(col, vec3(1.0)), 1.0);
+        gl_FragColor = vec4(mix(min(col,vec3(1.0)),min(col,vec3(1.0))*vec3(.22,.32,.48)+disc*vec3(.45,.22,.03),dusk),1.0);
       }`,
   });
   const m = new THREE.Mesh(new THREE.SphereGeometry(8000, 32, 16), mat);
@@ -105,11 +105,11 @@ export function makeSea() {
         vec3 water = mix(uDeep, uShallow, shore * 0.6) * (0.55 + 0.45 * max(N.y, 0.0));
         vec3 col = mix(water, sky, clamp(fres, 0.0, 1.0));
         // 夕陽反光帶：寬帶 + 近處閃爍
-        col += uSun * (pow(rs, 90.0) * 1.6 + pow(rs, 900.0) * 6.0 * near);
+        col += uSun * (pow(rs, 44.0) * 1.15 + pow(rs, 190.0) * (1.4 + 0.8*sin(p.y*7.0+uTime)) + pow(rs, 900.0) * 6.0 * near);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        float fogF = 1.0 - exp(-pow(max(dist - 30.0, 0.0) / 3000.0, 1.35));
+        float fogF = 1.0 - exp(-pow(max(dist - 30.0, 0.0) / 1750.0, 1.35));
         gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColor(-V), fogF);
       }`,
   });

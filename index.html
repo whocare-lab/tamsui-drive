@@ -36,7 +36,21 @@ html,body{margin:0;height:100%;background:#0d0b16;overflow:hidden}
 #brand .n{font:900 80px/1.1 "Noto Sans TC"}
 #brand .t{font:400 32px/1.45 "Noto Sans TC";color:#e8ddf2;margin-top:12px}
 #brand .u{font:700 40px/1.2 "Noto Sans TC";color:#ffd27a;margin-top:16px}
+
+#ui{display:none}
+.live #stage,.live #app canvas{width:100%;height:100%}
+.live #brand,.live #dim{display:none}
+.live #ui{display:flex;position:fixed;inset:auto 0 0;padding:50px 5vw max(16px,env(safe-area-inset-bottom));align-items:center;gap:12px;background:linear-gradient(transparent,#071018ed 45%);color:white;font:20px system-ui}
+#ui a{color:white;margin-left:auto}
+#ui button{min-height:48px;background:#101d24;color:white;border:1px solid #ddb483;font:inherit;padding:0 18px;border-radius:5px;cursor:pointer}
+#ui button:first-of-type{background:#ffcd88;color:#20190f}
+#ui :focus-visible{outline:3px solid white;outline-offset:3px}
+#ui :focus:not(:focus-visible){outline:none}
+#ui strong{margin-right:12px}
+#ui progress{position:absolute;left:5%;width:90%;height:5px;top:36px;accent-color:#ffbd70}
+@media(max-width:750px){.live #ui{flex-wrap:wrap;justify-content:center;font-size:16px;gap:8px}#ui a{width:100%;text-align:center}#ui strong{margin:0}}
 </style>
+<link rel="icon" href="data:,">
 </head>
 <body>
 <div id="stage">
@@ -50,6 +64,14 @@ html,body{margin:0;height:100%;background:#0d0b16;overflow:hidden}
   </div>
   <div id="fade"></div>
 </div>
-<script type="module" src="js/main.js"></script>
+<footer id="ui"><progress max="24" value="0" aria-label="行程秒數"></progress><strong>開車遊淡水</strong><button id="pause">暫停</button><button id="switch">切換鏡頭</button><a href="https://vocus.cc/user/@iiStone">作者：石頭哥｜方格子</a></footer>
+<script type="module">
+import('./js/main.js').catch(error=>{
+ console.warn(error)
+ document.body.className='live'
+ document.querySelector('#stage').innerHTML='<video controls playsinline preload="none" style="width:100%;height:78%" poster="output/preview.jpg" src="output/tamsui-drive-24s.mp4"></video>'
+ document.querySelectorAll('#ui button,progress').forEach(e=>e.hidden=true)
+})
+</script>
 </body>
 </html>

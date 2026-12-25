@@ -7,12 +7,14 @@ import { clamp, lerp, smoothstep, easeInOut, mulberry32 } from './util.js';
 
 const Q = new URLSearchParams(location.search);
 const FIXED_T = Q.has('t') ? parseFloat(Q.get('t')) : null;
-const FORCE = Q.get('cam');
+let FORCE = Q.get('cam');
 
 // ---------------- 畫布：固定 1080×1920（直式 Reels） ----------------
-const W = 1080, H = 1920;
-const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-renderer.setPixelRatio(1); renderer.setSize(W, H, false);
+let capture = FIXED_T !== null || Q.has('record') || (innerWidth===1080 && innerHeight===1920);
+let W = capture?1080:innerWidth, H=capture?1920:innerHeight;
+document.body.classList.toggle('live',!capture);
+const renderer = new THREE.WebGLRenderer({ antialias: capture || devicePixelRatio<=1, preserveDrawingBuffer: capture });
+renderer.setPixelRatio(capture?1:Math.min(1.5,devicePixelRatio,Math.sqrt(1800000/(W*H)))); renderer.setSize(W, H, false);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 document.getElementById('app').appendChild(renderer.domElement);
@@ -147,11 +149,23 @@ function render(t) {
   car.userData.glows.forEach((gl) => (gl.visible = shot.cam !== 'pov'));
   sea.material.uniforms.uTime.value = t + 30;
   const nightK = smoothstep(17, 22, t);
+  renderer.toneMappingExposure = 1 - nightK*.68;
+  sun.intensity = 3.4 - nightK*3;
+  scene.fog.far = 1750 - nightK*650;
+  sky.material.uniforms.dusk.value=nightK;
+  roadG.userData.wet.value=nightK;
+  roadG.userData.carS.value=sAt(t);
+  roadG.userData.lampHead.material.color.setRGB(.24+nightK*2,.18+nightK,.12+nightK*.45);
+  for(const vehicle of [car,...others]){
+    for(const halo of vehicle.userData.glows) halo.material.opacity=.18+.82*nightK;
+  }
+  if(!capture) document.querySelector('progress').value=t;
   town.userData.windows.material.opacity = nightK;
+  sky.material.uniforms.uTime.value=t;
   const cam = cameraFor(shot, t, cp);
   camera.position.copy(cam.pos); camera.lookAt(cam.look);
-  camera.fov = cam.fov; camera.near = cam.near; camera.aspect = W / H;
-  camera.setViewOffset(1080, 2070, 0, 150, 1080, 1920); // 主體略偏上，避開下方 400 px 介面
+  camera.fov = cam.fov * (!capture && W>H && shot.cam!=="pov" ? .78:1); camera.near = cam.near; camera.aspect = W / H;
+  if(capture) camera.setViewOffset(1080, 2070, 0, 150, 1080, 1920); // 主體略偏上，避開下方 400 px 介面
   camera.updateProjectionMatrix();
   sky.position.copy(camera.position);
   const focus = shot.cam === 'end' || shot.cam === 'aerial' ? cp.pos.clone() : cp.pos;
@@ -240,10 +254,44 @@ window.renderAudio = async (dur = 24, only = '') => {
   return btoa(bin);
 };
 
-// ---------------- 啟動：錄影時由外部 seek；一般開啟時等比縮放並循環預覽 ----------------
-render(FIXED_T ?? 0);
-let external = FIXED_T !== null;
-const _seek = window.seek; window.seek = (t) => { external = true; return _seek(t); };
-function fit() { const s = Math.min(innerWidth / W, innerHeight / H); const app = $('stage'); app.style.transform = `translate(${(innerWidth - W * s) / 2}px, ${(innerHeight - H * s) / 2}px) scale(${s})`; }
-if (!external) { fit(); addEventListener('resize', fit); let t0 = null; const loop = (ts) => { if (external) return; if (t0 === null) t0 = ts; render(((ts - t0) / 1000) % 24); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
-document.fonts.ready.then(() => { window.__ready = true; });
+const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+let paused=reduced.matches || FIXED_T!==null, time=FIXED_T??0, last=null, frame;
+function loop(ts){
+  if(last!==null) time=(time+(ts-last)/1000)%24;
+  last=ts;
+  render(time);
+  frame=requestAnimationFrame(loop);
+}
+function sync(){
+  cancelAnimationFrame(frame);
+  last=null;
+  $('pause').textContent=paused?'播放':'暫停';
+  if(!paused && !document.hidden) frame=requestAnimationFrame(loop);
+}
+function resize(){
+  if(capture) return;
+  W=innerWidth; H=innerHeight;
+  renderer.setPixelRatio(Math.min(1.5,devicePixelRatio,Math.sqrt(1800000/(W*H))));
+  renderer.setSize(W,H,false);
+  render(time);
+}
+window.seek=t=>{
+  paused=true;
+  sync();
+  time=t;
+  render(t);
+  return t;
+};
+$('pause').onclick=()=>{paused=!paused;sync()};
+const shots=['drone','chase','pov','window','top','aerial',null];
+$('stage').onclick=$('switch').onclick=()=>{
+  if(capture) return;
+  FORCE=shots[(shots.indexOf(FORCE||lastShot.cam)+1)%shots.length];
+  render(time);
+};
+reduced.addEventListener('change',()=>{paused=reduced.matches;sync()});
+addEventListener('resize',resize);
+document.addEventListener('visibilitychange',sync);
+render(time);
+sync();
+document.fonts.ready.then(()=>{window.__ready=true});
