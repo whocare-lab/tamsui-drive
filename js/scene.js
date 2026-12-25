@@ -117,6 +117,11 @@ export function makeRoad(road) {
       float tail=exp(-.52*pow(abs(dx+3.),2.)-12.*pow(abs(abs(lane.y-1.8)-.6),2.));
       outgoingLight+=(.62+.38*fleck)*(vec3(.38,.24,.16)*rim+
         night*(lamp*vec3(1.7,.76,.23)+beam*vec3(1.6,1.4,.92)+tail*vec3(2.,.04,.008)));
+      float contact=exp(-.54*pow(abs(dx)*.54,4.)-1.1*pow(abs(lane.y-1.8),4.));
+      float tread=smoothstep(.21,.6,abs(abs(abs(lane.y)-1.8)-.73));
+      outgoingLight*=mix(1.,.14,contact)*mix(.81,1.,tread);
+      float wet=sin(lane.x*2.6+sin(lane.y*13.))*.12+.88;
+      outgoingLight+=vec3(.64,.27,.09)*wet*rim*exp(-.36*pow(abs(lane.y+2.6),2.))*(1.-night);
       #include <opaque_fragment>`);
   };
   const white = new THREE.MeshLambertMaterial({ color: 0xe6e2d8 }), yellow = new THREE.MeshLambertMaterial({ color: 0xe2b23a });
@@ -138,6 +143,42 @@ export function makeRoad(road) {
   g.add(inst(new THREE.CylinderGeometry(0.09, 0.12, 8, 6), new THREE.MeshLambertMaterial({ color: 0x5c5f66 }), lamps, { cast: true }));
   const lampHead = inst(new THREE.BoxGeometry(0.6, 0.18, 2.6), new THREE.MeshBasicMaterial({ color: 0xffd9a0, toneMapped: false }), heads);
   g.add(lampHead); g.userData.lampHead = lampHead;
+  // Clustered crowns and low branches share three instanced draw calls.
+  const random=mulberry32(SEED+71),trunks=[],leaves=[],branches=[];
+  for(let x=-113;x<160;x+=10+random()*5){
+    const z=-8.9, height=3.5+random()*1.6;
+    trunks.push({x,y:G+height/2,z,sy:height});
+    for(let j=0;j<5;j++){
+      const angle=j*1.257;
+      const cx=x+Math.cos(angle)*1.25,cz=z+Math.sin(angle)*1.25;
+      branches.push({x:(x+cx)/2,y:G+height-.4,z:(z+cz)/2,yaw:-angle});
+      for(let k=0;k<5;k++){
+        const radius=.5+random()*.73;
+        leaves.push({x:cx+random()*1.7-.85,y:G+height+random()*1.8,z:cz+random()*1.5-.75,
+          sx:radius,sy:radius*.74,sz:radius,yaw:angle+random(),
+          color:new THREE.Color().setHSL(.19+random()*.07,.31,.072+random()*.10)});
+      }
+    }
+  }
+  g.add(inst(new THREE.CylinderGeometry(.115,.24,1,8),new THREE.MeshLambertMaterial({color:0x604536}),trunks,{cast:true}));
+  g.add(inst(new THREE.CylinderGeometry(.06,.12,1.7,6).rotateZ(-.78),new THREE.MeshLambertMaterial({color:0x735546}),branches,{cast:true}));
+  const crown=new THREE.IcosahedronGeometry(1,1);
+  const points=crown.attributes.position;
+  for(let i=0;i<points.count;i++){
+    const x=points.getX(i),y=points.getY(i),z=points.getZ(i);
+    const r=1+.19*Math.sin(16*x+9*y+22*z);
+    points.setXYZ(i,x*r,y*r,z*r);
+  }
+  crown.computeVertexNormals();
+  g.add(inst(crown,new THREE.MeshLambertMaterial({color:0xffffff}),leaves,{cast:true}));
+  const studs=[];
+  for(let s=sBr;s<road.L;s+=7){
+    const p=road.at(s),d=road.dir(s);
+    for(const side of [-1,1]) studs.push({x:p.x-d.z*side*4.1,y:p.y+.1,z:p.z+d.x*side*4.1});
+  }
+  const markers=inst(new THREE.BoxGeometry(.18,.07,.18),new THREE.MeshBasicMaterial({color:0xffdf9a,toneMapped:false}),studs);
+  g.userData.markers=markers;
+  g.add(markers);
   return g;
 }
 
@@ -190,6 +231,24 @@ export function makeWharf() {
   g.position.z = -31; // 碼頭貼近河岸道路
   const wood = new THREE.MeshLambertMaterial({ color: 0x8a6e52 }), wallM = new THREE.MeshLambertMaterial({ color: 0xe9e4d8 }), roofM = new THREE.MeshLambertMaterial({ color: 0x55606a }), white = new THREE.MeshLambertMaterial({ color: 0xf2efe8 });
   const box = (w, h, d, x, y, z, m) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; b.receiveShadow = true; g.add(b); return b; };
+  wood.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 board;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      board=position;`);
+    shader.fragmentShader='varying vec3 board;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float stripe=board.x*2.5;
+      float edge=smoothstep(0.,.065,fract(stripe));
+      float detail=1.-smoothstep(.15,.6,fwidth(stripe));
+      float grain=sin(floor(stripe)*71.)*.12+.05*sin(stripe*32.+sin(board.z));
+      outgoingLight*=1.+detail*(grain-.4*(1.-edge));
+      #include <opaque_fragment>`);
+  };
+  const bollards=[];
+  for(const [start,end] of [[-75,-5],[30,90]]){
+    for(let u=start;u<=end;u+=5) bollards.push({x:u,y:2.74,z:46});
+    box(end-start,.075,.075,(end+start)/2,3.17,46,white);
+    box(end-start,.04,.04,(end+start)/2,2.71,46,white);
+  }
+  g.add(inst(new THREE.CylinderGeometry(.065,.09,1.08,8),white,bollards,{cast:true}));
   box(70, 2.2, 62, -40, 1.1, 76, wood); box(60, 2.2, 62, 60, 1.1, 76, wood);          // 兩座碼頭平台，中間是港灣
   box(30, 6, 14, -48, 5.2, 90, wallM); box(24, 6, 14, 62, 5.2, 92, wallM);             // 倉庫式建築
   for (const [x, w] of [[-48, 30], [62, 24]]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 7.5, w, 3, 1), roofM); r.rotation.z = Math.PI / 2; r.scale.set(1, 1, 1.1); r.position.set(x, 9.3, z0(x)); g.add(r); }

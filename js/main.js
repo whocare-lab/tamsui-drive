@@ -73,6 +73,13 @@ function cameraFor(shot, t, cp) {
   switch (shot.cam) {
     case 'drone': { // 後上方空拍：道路由下往上延伸
       const side = v3(cp.fwd.z, 0, -cp.fwd.x);
+      if(!capture){
+        const wide=W>H;
+        const pos=pos0.clone().addScaledVector(cp.fwd,-14-7*e)
+          .addScaledVector(side,wide?-2.15+1.35*e:-.65).add(v3(0,5.4+5*e,0));
+        const look=pos0.clone().addScaledVector(cp.fwd,18).addScaledVector(side,wide?5:1.4);
+        return {pos,look,fov:wide?61:57,near:.4};
+      }
       const pos = pos0.clone().addScaledVector(cp.fwd, -24 - 4 * e).addScaledVector(side, 1.5).add(v3(0, 11 + 5 * e, 0));
       const look = pos0.clone().addScaledVector(cp.fwd, 26).addScaledVector(side, 2);
       return { pos, look, fov: 62, near: 1 };
@@ -154,12 +161,18 @@ function render(t) {
   scene.fog.far = 1750 - nightK*650;
   sky.material.uniforms.dusk.value=nightK;
   roadG.userData.wet.value=nightK;
+  roadG.userData.markers.material.color.setRGB(.34+nightK,.31+.47*nightK,.28+.18*nightK);
+  sea.material.uniforms.dusk.value=nightK;
   roadG.userData.carS.value=sAt(t);
   roadG.userData.lampHead.material.color.setRGB(.24+nightK*2,.18+nightK,.12+nightK*.45);
   for(const vehicle of [car,...others]){
     for(const halo of vehicle.userData.glows) halo.material.opacity=.18+.82*nightK;
   }
-  if(!capture) document.querySelector('progress').value=t;
+  if(!capture){
+
+    $('time').value=t;
+    $('chapter').textContent=sc.stop===0?"河岸出發":sc.h||'淡水河口';
+  }
   town.userData.windows.material.opacity = nightK;
   sky.material.uniforms.uTime.value=t;
   const cam = cameraFor(shot, t, cp);
@@ -174,7 +187,7 @@ function render(t) {
   // 文字與轉場
   const u = t - sc.t0;
   const fadeIn = sc.t0 > 0 ? clamp(u / 0.4, 0, 1) : 1, fadeOut = sc.t1 < 24 ? clamp((sc.t1 - t) / 0.4, 0, 1) : 1;
-  $('fade').style.opacity = FORCE ? 0 : 1 - Math.min(fadeIn, fadeOut);
+  $('fade').style.opacity = FORCE || (!capture && paused) ? 0 : 1 - Math.min(fadeIn, fadeOut);
   $('dim').style.opacity = 0.45 * smoothstep(20.3, 21.5, t);
   const b = sc.cam === 'end' ? ease3((u - 0.6) / 0.6) : 0;
   $('brand').style.opacity = b; $('brand').style.transform = `translateY(${(1 - b) * 30}px)`;
@@ -282,6 +295,7 @@ window.seek=t=>{
   render(t);
   return t;
 };
+$('time').oninput=()=>window.seek(Number($('time').value));
 $('pause').onclick=()=>{paused=!paused;sync()};
 const shots=['drone','chase','pov','window','top','aerial',null];
 $('stage').onclick=$('switch').onclick=()=>{

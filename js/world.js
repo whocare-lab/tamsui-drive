@@ -49,15 +49,17 @@ export function makeSky() {
         vec3 glow = ${v3(0xffc880)};
         col += glow * (pow(max(cs,0.0), 10.0) * 0.30 + pow(max(cs,0.0), 120.0) * 0.45);
         // 低空雲條
-        float az = atan(d.x, d.z);
+        float az = atan(d.x, d.z)+uTime*.002;
         float n = vn(vec2(az * 9.0, h * 70.0)) * 0.6 + vn(vec2(az * 23.0 + 3.0, h * 160.0)) * 0.4;
         float band = smoothstep(0.015, 0.05, h) * (1.0 - smoothstep(0.12, 0.22, h));
         float cl = smoothstep(0.58, 0.82, n) * band;
         vec3 ccol = mix(${v3(0x9a7090)}, ${v3(0xffb27a)}, pow(max(dot(normalize(vec3(d.x,0.0,d.z)), SUN_AZ),0.0), 3.0));
-        col = mix(col, ccol, cl * 0.55);
+        col = mix(col, ccol, cl * 0.68);
+        col*=vec3(.97,.93,.91)-.19*smoothstep(.12,.4,h);
+        col+=vec3(.18,.07,.015)*pow(max(cs,0.),30.);
         // 太陽本體
         float disc = smoothstep(0.99962, 0.99975, cs);
-        col = mix(col, ${v3(0xfff1cf)}, disc);
+        col = mix(min(col,vec3(.99,.79,.54)), ${v3(0xfff1cf)}, disc);
         col = mix(col, hazeColor(d), 1.0 - smoothstep(-0.02, 0.01, h)); // 地平線以下
         gl_FragColor = vec4(mix(min(col,vec3(1.0)),min(col,vec3(1.0))*vec3(.22,.32,.48)+disc*vec3(.45,.22,.03),dusk),1.0);
       }`,
@@ -72,7 +74,7 @@ export function makeSea() {
   const lin = (h) => new THREE.Color(h); // ColorManagement 會轉為線性
   const mat = new THREE.ShaderMaterial({
     fog: false,
-    uniforms: {
+    uniforms: { dusk:{value:0},
       uTime: { value: 0 },
       uDeep: { value: lin(0x2b3554) }, uShallow: { value: lin(0x52687e) },
       uSkyLo: { value: lin(0xe9a587) }, uSkyHi: { value: lin(0x8f86c2) },
@@ -80,7 +82,7 @@ export function makeSea() {
     },
     vertexShader: `varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `precision highp float;
-      varying vec3 vW; uniform float uTime; uniform vec3 uDeep, uShallow, uSkyLo, uSkyHi, uSun;
+      varying vec3 vW; uniform float uTime,dusk; uniform vec3 uDeep, uShallow, uSkyLo, uSkyHi, uSun;
       ${HAZE_GLSL}
       vec2 wv(vec2 p, vec2 dir, float k, float a, float w){ float ph = dot(p, dir) * k + uTime * w; return dir * (a * k * cos(ph)); }
       void main(){
@@ -106,6 +108,9 @@ export function makeSea() {
         vec3 col = mix(water, sky, clamp(fres, 0.0, 1.0));
         // 夕陽反光帶：寬帶 + 近處閃爍
         col += uSun * (pow(rs, 44.0) * 1.15 + pow(rs, 190.0) * (1.4 + 0.8*sin(p.y*7.0+uTime)) + pow(rs, 900.0) * 6.0 * near);
+        float ripple=sin(p.y*2.+sin(p.x*.61+uTime)+uTime*2.);
+        col+=uSun*pow(rs,16.)*smoothstep(.76,1.,ripple)*.64;
+        col*=mix(vec3(1.),vec3(.07,.18,.35),dusk);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
