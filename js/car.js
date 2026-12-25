@@ -67,6 +67,20 @@ function glow(color, size) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); s.scale.set(size, size, 1); return s;
 }
 
+// Analytic horizon reflection in world space, including the clear coat.
+function reflectHorizon(material, strength){
+  material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+      float edge=pow(1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.),3.);
+      vec3 env=mix(vec3(.035,.033,.03),vec3(1.,.53,.23),smoothstep(-.08,.035,ray.y));
+      env=mix(env,vec3(.18,.31,.43),smoothstep(.04,.63,ray.y));
+      outgoingLight+=env*(.18+edge)*${strength.toFixed(2)};
+      #include <opaque_fragment>`);
+  };
+  material.customProgramCacheKey=()=>String(strength);
+}
+
 export function makeCar({ interior = false, paint = 0x1f7f9c } = {}) {
   const g = new THREE.Group();
   const merge = (geos) => mergeGeometries(geos.map((x) => { const y = x.index ? x.toNonIndexed() : x; for (const k of Object.keys(y.attributes)) if (!['position', 'normal', 'uv'].includes(k)) y.deleteAttribute(k); return y; }));
@@ -77,6 +91,7 @@ export function makeCar({ interior = false, paint = 0x1f7f9c } = {}) {
   // 車身殼體（擠出＋圓角）
   const body = new THREE.ExtrudeGeometry(bodyShape(), { depth: HW * 2, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.07, bevelSegments: 4, curveSegments: 10 });
   body.translate(0, 0, -HW);
+  reflectHorizon(M.paint,.65); reflectHorizon(M.glass,1.25);
   add(L, 'paint', body);
   // 側窗、B 柱、門縫、門把、輪拱
   for (const sz of [-1, 1]) {
